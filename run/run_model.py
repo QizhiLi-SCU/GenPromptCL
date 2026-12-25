@@ -498,8 +498,14 @@ if __name__ == '__main__':
 
     mean_sort = 'full'
     mean_decay_param = 1.0
-    cov_weighting_loss = GenPromptCL.CoVWeightingLoss(mean_sort, mean_decay_param, device, save_losses=args.save_losses,
-                                             target_domain=args.target_domain)
+    if args.scl and args.md_adv:
+        cov_weighting_loss = GenPromptCL.CoVWeightingLoss(mean_sort, mean_decay_param, device, num_losses=3,
+                                                          save_losses=args.save_losses,
+                                                          target_domain=args.target_domain)
+    else:
+        cov_weighting_loss = GenPromptCL.CoVWeightingLoss(mean_sort, mean_decay_param, device, num_losses=2,
+                                                          save_losses=args.save_losses,
+                                                          target_domain=args.target_domain)
 
     param_list = [
         {'params': model.parameters()},
