@@ -470,7 +470,7 @@ if __name__ == '__main__':
     batch_size = 16
     weight_decay = 0.01
     lr = 1e-5  # 0.000015
-    num_epochs = 30
+    num_epochs = 15
 
     tokenizer = RobertaTokenizer.from_pretrained(model_path)
 
@@ -538,9 +538,6 @@ if __name__ == '__main__':
     num_batches = 0
     for loader in train_dataloader:
         num_batches += len(loader)
-
-    best_macro_F1 = 0
-    best_val_loss = float('inf')
 
     for epoch in range(num_epochs):
 
@@ -619,16 +616,12 @@ if __name__ == '__main__':
 
         _, macro_F1 = evaluate(model, test_dataloader, target_domain)
 
-        if macro_F1 > best_macro_F1:
-            best_macro_F1 = macro_F1
-
         print("Epoch {}, F1: {:.4f}, ".format(epoch, macro_F1))
 
-    print('Target_domain: {:s}, seed: {:d}, Test F1: {:.4f}'.format(target_domain, seed, best_macro_F1))
+    print('Target_domain: {:s}, seed: {:d}, Test F1: {:.4f}'.format(target_domain, seed, macro_F1))
 
     if not os.path.exists('results/scores/domclp/'):
         os.makedirs('results/scores/domclp/')
 
     with open(f'results/scores/domclp/{target_domain}.txt', 'a') as f:
-        f.write('seed: %d, \t f1: %.4f\n' % (seed, best_macro_F1))
-
+        f.write('seed: %d, \t f1: %.4f\n' % (seed, macro_F1))

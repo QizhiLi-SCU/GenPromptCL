@@ -484,10 +484,6 @@ if __name__ == '__main__':
         eps=1.0e-8
     )
 
-    best_macro_F1 = 0
-    best_std = 0
-    best_val_loss = float('inf')
-
     final_train_f1s = []
     final_test_f1s = []
 
@@ -541,8 +537,4 @@ if __name__ == '__main__':
         print('Final test f1 (mean/std across restarts so far):')
         print(np.mean(final_test_f1s), np.std(final_test_f1s))
 
-        if np.mean(final_test_f1s) > best_macro_F1:
-            best_macro_F1 = np.mean(final_test_f1s)
-            best_std = np.std(final_test_f1s)
-
-    print('Best F1: %.4f, std: %.4f' % (best_macro_F1, best_std))
+    print('Best F1: %.4f, std: %.4f' % (np.mean(final_test_f1s), np.std(final_test_f1s)))

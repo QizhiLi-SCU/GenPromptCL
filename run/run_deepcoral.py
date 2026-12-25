@@ -4,6 +4,8 @@
 '''
 import os
 import sys
+import time
+
 import tqdm
 import torch
 import random
@@ -17,7 +19,8 @@ from sklearn.metrics import f1_score
 from transformers import RobertaTokenizer
 from torch.utils.data import Dataset, DataLoader
 
-sys.path.append('..')
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(ROOT_DIR)
 from models import GenPromptCL
 
 
@@ -263,28 +266,28 @@ if __name__ == '__main__':
                         default='book')
     parser.add_argument('--seed', default=9)
     parser.add_argument('--cuda', default=0)
+    parser.add_argument('--freeze', action='store_true')
     args = parser.parse_args()
 
     seed = args.seed
     device = torch.device(f'cuda:{args.cuda}' if torch.cuda.is_available() else 'cpu')
     target_domain = args.target_domain
 
-    set_seed(seed)
+    set_seed(int(seed))
 
-    model_path = '/home/liqizhi/huggingface/roberta-base'
+    # model_path = '/home/liqizhi/huggingface/roberta-base'
+    model_path = r'/home/ubuntu/wentao/huggingface/roberta-base'
     amazon_dir_path = 'datasets/amazon'
     imdb_dir_path = 'datasets/imdb'
     sst_dir_path = 'datasets/sst'
     pheme_dir_path = 'datasets/PHEME'
-    mnli_dir_path = 'datasets/NLI/MNLI'
-    sick_dir_path = 'datasets/NLI/SICK'
-    snli_dir_path = 'datasets/NLI/SNLI'
+    mnli_dir_path = 'datasets/MNLI'
+    sick_dir_path = 'datasets/SICK'
+    snli_dir_path = 'datasets/SNLI'
 
     sa_domains = ['book', 'dvd', 'electronics', 'kitchen', 'imdb', 'sst']
     rumour_domains = ['ch', 'f', 'gw', 'os', 's']
     nli_domains = ['fiction', 'government', 'slate', 'telephone', 'travel', 'sick', 'snli']
-
-    save_dir = 'parameters/deepcoral_{}.bin'.format(target_domain)
 
     num_outputs = 2
     if target_domain in sa_domains:
@@ -302,13 +305,18 @@ if __name__ == '__main__':
         single_sequence_max_length = 48
         num_outputs = 3
 
-    backbone_save_dir = 'parameters/simcse_{}_{}.bin'.format(target_domain, seed)
-    classifier_save_dir = 'parameters/simcse_cls_{}_{}.bin'.format(target_domain, seed)
+    backbone_save_dir = 'parameters/deepcoral_{}_{}.bin'.format(target_domain, seed)
+    classifier_save_dir = 'parameters/deepcoral_cls_{}_{}.bin'.format(target_domain, seed)
 
     batch_size = 16
     weight_decay = 0.01
-    lr = 1e-3  # 0.000015
-    epochs = 30
+    # lr = 1e-3  # 0.000015
+    if args.freeze:
+        lr = 2e-2  # 0.000015
+        epochs = 15
+    else:
+        lr = 1e-3
+        epochs = 30
 
     tokenizer = RobertaTokenizer.from_pretrained(model_path)
 
@@ -346,6 +354,12 @@ if __name__ == '__main__':
 
     model = GenPromptCL.DeepCORAL(model_path, num_outputs).to(device)
 
+    if args.freeze:
+        print('=========== freeze parameters ===========')
+        for name, params in model.backbone.model.named_parameters():
+            params.requires_grad = False
+            # print(name, params.requires_grad)
+
     model_parameters = count_parameters(model)
     print('Number of parameters: {:.4f}M'.format(model_parameters))
 
@@ -367,9 +381,7 @@ if __name__ == '__main__':
     for loader in train_dataloader:
         num_batches += len(loader)
 
-    best_macro_F1 = 0
-    best_val_loss = float('inf')
-
+    adaptation_duration = 0.0
     for epoch in range(epochs):
         result = []
         _lambda = (epoch + 1) / epochs
@@ -396,11 +408,14 @@ if __name__ == '__main__':
                 target_input_ids = target_input_ids.to(device)
                 target_att_masks = target_att_masks.to(device)
 
+                batch_adaptation_time = time.time()
                 out1, out2 = model(source_input_ids, source_att_masks,
                                    target_input_ids, target_att_masks)
 
-                classification_loss = criteria(out1, source_label)
                 coral_loss = GenPromptCL.CORAL(out1, out2)
+                adaptation_duration += time.time() - batch_adaptation_time
+
+                classification_loss = criteria(out1, source_label)
 
                 loss = _lambda * coral_loss + classification_loss
 
@@ -418,8 +433,8 @@ if __name__ == '__main__':
             test_target['macro_f1'],
         ))
 
-        if test_target['macro_f1'] > best_macro_F1:
-            best_macro_F1 = test_target['macro_f1']
-            torch.save(model.state_dict(), save_dir)
+    if not os.path.exists('results/scores/deepcoral/'):
+        os.makedirs('results/scores/deepcoral/')
 
-    print('Best macro-F1: %.4f' % best_macro_F1)
+    with open(f'results/scores/deepcoral/{target_domain}_freeze-{args.freeze}.txt', 'a') as f:
+        f.write(f'seed: {seed} | f1: {test_target["macro_f1"]:.4f} | adaptation duration: {adaptation_duration:.4f}\n')

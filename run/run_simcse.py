@@ -422,9 +422,6 @@ if __name__ == '__main__':
     for loader in train_dataloader:
         num_batches += len(loader)
 
-    best_macro_F1 = 0
-    best_val_loss = float('inf')
-
     print('Starting unsupervised training')
     for epoch in range(unsup_epochs):
         for batch in tqdm.tqdm(unsup_train_dataloader, desc='unsupervised training'):
@@ -482,13 +479,10 @@ if __name__ == '__main__':
 
         _, macro_F1 = evaluate(model, classifier, test_dataloader, target_domain)
 
-        if macro_F1 > best_macro_F1:
-            best_macro_F1 = macro_F1
-
         print("Epoch {}, F1: {:.4f}, ".format(epoch, macro_F1))
 
     if not os.path.exists('results/scores/simcse/'):
         os.makedirs('results/scores/simcse/')
 
     with open(f'results/scores/simcse/{target_domain}.txt', 'a') as f:
-        f.write('seed: %d, \t f1: %.4f\n' % (seed, best_macro_F1))
+        f.write('seed: %d, \t f1: %.4f\n' % (seed, macro_F1))

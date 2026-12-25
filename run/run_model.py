@@ -4,6 +4,8 @@
 '''
 import os
 import sys
+import time
+
 import tqdm
 import torch
 import random
@@ -346,6 +348,8 @@ if __name__ == '__main__':
     parser.add_argument('--cuda', type=int, default=2)
     parser.add_argument('--save_losses', action='store_true', help='saving losses curve or not')
     parser.add_argument('--cov', action='store_true')
+    parser.add_argument('--freeze', action='store_true')
+    parser.add_argument('--model', default='roberta-base')
     args = parser.parse_args()
 
     print(args)
@@ -373,7 +377,8 @@ if __name__ == '__main__':
     rumor_domains = ['ch', 'f', 'gw', 'os', 's']
     nli_domains = ['fiction', 'government', 'slate', 'telephone', 'travel', 'sick', 'snli']
 
-    model_path = '/sdc1/liqizhi/huggingface/roberta-base'
+    # model_path = '/sdc1/liqizhi/huggingface/roberta-base'
+    model_path = f'/home/ubuntu/wentao/huggingface/{args.model}'
     tokenizer = RobertaTokenizer.from_pretrained(model_path)
     target_domain = args.target_domain
 
@@ -427,6 +432,7 @@ if __name__ == '__main__':
     weight_decay = 1e-2
     lr = 1e-5  # 0.000015
     num_epochs = 30
+    # num_epochs = 1
 
     if target_domain in sa_domains:
         if target_domain != 'sst' and target_domain != 'imdb':
@@ -473,6 +479,12 @@ if __name__ == '__main__':
     d_verbalizer_ids, d_index2ids = obtain_verbalizer_ids(d_verbalizer, tokenizer)
 
     model = GenPromptCL.Model(model_path, tokenizer, s_verbalizer_ids, d_verbalizer_ids).to(device)
+
+    if args.freeze:
+        print('=========== freeze parameters ===========')
+        for name, params in model.named_parameters():
+            params.requires_grad = False
+
     if target_domain in nli_domains:
         so = GenPromptCL.SentenceOrthogonality(768, 256, device, num_classes=3).to(device)
     else:
@@ -506,13 +518,11 @@ if __name__ == '__main__':
     for loader in train_dataloader:
         num_batches += len(loader)
 
-    best_F1 = 0.0
-    best_val_loss = float('inf')
     batch_index = 0
     epoch_index = 0
-    last_improve = 0
-    require_improvement = 5
     flag = False
+
+    epoch_start_time = time.time()
     for epoch in range(num_epochs):
         total_loss = 0.0
         num_train_steps = 0
@@ -552,10 +562,13 @@ if __name__ == '__main__':
             d_logits = torch.cat(d_logits_list, dim=0)
             labels = torch.cat(labels, dim=0).to(device)
 
+            contrastive_start_time = time.time()
             if args.scl:
                 sentence_representations = torch.cat(cls_hidden_states_list, dim=0)
                 s_contrastive_loss = so(sentence_representations, labels)
+            contrastive_duration = time.time() - contrastive_start_time
 
+            domain_invariant_start_time = time.time()
             if args.md_adv:
                 shuffled_list = domain_label_list[:]
                 while any(shuffled_list[i] == domain_label_list[i] for i in range(len(domain_label_list))):
@@ -568,6 +581,7 @@ if __name__ == '__main__':
                     domain_labels = torch.tensor(list(itertools.chain(*shuffled_list))).to(device)
 
                 md_loss = criteria(d_logits, domain_labels)
+            domain_invariant_duration = time.time() - domain_invariant_start_time
 
             ce_loss = criteria(s_logits, labels)
 
@@ -598,18 +612,12 @@ if __name__ == '__main__':
 
         _, f1 = evaluate(model, test_dataloader, target_domain)
 
-        if f1 > best_F1:
-            best_F1 = f1
-            last_improve = epoch_index
-            torch.save(model.state_dict(), save_dir)
-
         print("Epoch {}, F1: {:.4f}, ".format(epoch, f1))
-
-    print('Best F1: {:.4f}'.format(best_F1))
+    epoch_duration = time.time() - epoch_start_time
 
     if not os.path.exists('results/scores/GenPromptCL/'):
         os.makedirs('results/scores/GenPromptCL/')
 
-    with open(f'results/scores/GenPromptCL/{target_domain}.txt', 'a') as f:
-        f.write('seed: %d, \t f1: %.4f\n' % (seed, best_F1))
+    with open(f'results/scores/GenPromptCL/{target_domain}_{args.model}_freeze_{args.freeze}.txt', 'a') as f:
+        f.write('seed: %d, \t f1: %.4f\n' % (seed, f1))
 

@@ -455,12 +455,7 @@ if __name__ == '__main__':
     for loader in train_dataloader:
         num_batches += len(loader)
 
-    best_F1 = 0.0
-    best_val_loss = float('inf')
     index = 0
-    last_improve = 0
-    require_improvement = 5
-    flag = False
     for epoch in range(num_epochs):
         total_loss = 0.0
         num_train_steps = 0
@@ -493,13 +488,10 @@ if __name__ == '__main__':
 
         _, f1 = evaluate(model, test_dataloader, target_domain)
 
-        if f1 > best_F1:
-            best_F1 = f1
-            last_improve = index
         print("Epoch {}, F1: {:.4f}, ".format(epoch, f1))
 
     if not os.path.exists('results/scores/baseline'):
         os.makedirs('results/scores/baseline')
 
     with open(f'results/scores/baseline/{target_domain}.txt', 'a') as f:
-        f.write(f'seed: {seed} | target: {target_domain} | f1: {best_F1}\n')
+        f.write(f'seed: {seed} | target: {target_domain} | f1: {f1}\n')

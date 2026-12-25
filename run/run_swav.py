@@ -220,18 +220,19 @@ def read_pheme_csv(dir_path):
 def load_rumour_dataset(dir_path, target_domain, tokenizer, max_length):
     train_texts, train_labels, train_domains, train_datasets, unsup_train_texts = [], [], [], [], []
 
-    domain_mapping = {
-        'ch': 'charliehebdo',
-        'f': 'ferguson',
-        'gw': 'germanwings',
-        'os': 'ottawashooting',
-        's': 'sydneysiege',
-    }
+    # domain_mapping = {
+    #     'ch': 'charliehebdo',
+    #     'f': 'ferguson',
+    #     'gw': 'germanwings',
+    #     'os': 'ottawashooting',
+    #     's': 'sydneysiege',
+    # }
 
     domains = os.listdir(dir_path)
     for domain in domains:
-        if domain != '{}.csv'.format(domain_mapping[target_domain]):
-            texts, unsup_texts, labels = read_pheme_csv(os.path.join(dir_path, domain))
+        # if domain != '{}.csv'.format(domain_mapping[target_domain]):
+        if domain != target_domain:
+            texts, unsup_texts, labels = read_pheme_csv(os.path.join(dir_path, domain, 'all_data.csv'))
             unsup_train_texts.extend(unsup_texts)
             train_dataset = CustomDataset(texts, labels, tokenizer, max_length)
             train_datasets.append(train_dataset)
@@ -239,7 +240,8 @@ def load_rumour_dataset(dir_path, target_domain, tokenizer, max_length):
     synonym_texts = synonym_replacement(unsup_train_texts)
     unsup_dataset = UnsupCustomDataset(unsup_train_texts, synonym_texts, tokenizer, max_length)
 
-    test_texts, _, test_labels = read_pheme_csv(os.path.join(dir_path, '{}.csv'.format(domain_mapping[target_domain])))
+    # test_texts, _, test_labels = read_pheme_csv(os.path.join(dir_path, '{}.csv'.format(domain_mapping[target_domain])))
+    test_texts, _, test_labels = read_pheme_csv(os.path.join(dir_path, target_domain, 'all_data.csv'))
     test_dataset = CustomDataset(test_texts, test_labels, tokenizer, max_length)
 
     return train_datasets, unsup_dataset, test_dataset
@@ -356,7 +358,8 @@ if __name__ == '__main__':
     seed = args.seed
     set_seed(seed)
 
-    model_path = '/sdc1/liqizhi/huggingface/roberta-base'
+    # model_path = '/sdc1/liqizhi/huggingface/roberta-base'
+    model_path = r'/home/ubuntu/wentao/huggingface/roberta-base'
     amazon_dir_path = 'datasets/amazon'
     imdb_dir_path = 'datasets/imdb'
     sst_dir_path = 'datasets/sst'
@@ -461,9 +464,6 @@ if __name__ == '__main__':
     for loader in train_dataloader:
         num_batches += len(loader)
 
-    best_macro_F1 = 0
-    best_val_loss = float('inf')
-
     print('Starting unsupervised training')
     for epoch in range(unsup_epochs):
         for batch in tqdm.tqdm(unsup_train_dataloader, desc='unsupervised training'):
@@ -519,15 +519,12 @@ if __name__ == '__main__':
 
         _, macro_F1 = evaluate(model, classifier, test_dataloader, target_domain)
 
-        if macro_F1 > best_macro_F1:
-            best_macro_F1 = macro_F1
-
         print("Epoch {}, F1: {:.4f}, ".format(epoch, macro_F1))
 
-    print('Target_domain: {:s}, seed: {:d}, Test F1: {:.4f}'.format(target_domain, seed, best_macro_F1))
+    print('Target_domain: {:s}, seed: {:d}, Test F1: {:.4f}'.format(target_domain, seed, macro_F1))
 
     if not os.path.exists('results/scores/swav/'):
         os.makedirs('results/scores/swav/')
 
     with open(f'results/scores/swav/{target_domain}.txt', 'a') as f:
-        f.write('seed: %d, \t f1: %.4f\n' % (seed, best_macro_F1))
+        f.write('seed: %d, \t f1: %.4f\n' % (seed, macro_F1))
