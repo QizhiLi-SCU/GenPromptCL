@@ -19,12 +19,12 @@ class CoVWeightingLoss(nn.Module):
         where the statistics are maintained through Welford's algorithm. But now for 32 losses.
     """
 
-    def __init__(self, mean_sort, mean_decay_param, device, save_losses=False, target_domain=None):
+    def __init__(self, mean_sort, mean_decay_param, device, num_losses, save_losses=False, target_domain=None):
         super().__init__()
         self.device = device
         self.save_losses = save_losses
         self.target_domain = target_domain
-        self.num_losses = 3
+        self.num_losses = num_losses
 
         # How to compute the mean statistics: Full mean or decaying mean.
         self.mean_decay = True if mean_sort == 'decay' else False
